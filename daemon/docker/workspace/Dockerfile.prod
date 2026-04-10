@@ -1,0 +1,48 @@
+# daemon/docker/workspace/Dockerfile.prod
+#
+# Imagen Docker de PRODUCCIÓN para el workspace tsuki.
+# Usa binarios precompilados en lugar de compilar desde fuente.
+#
+# El directorio de contexto (build context) debe contener:
+#   ide-server       — binario Go linux-amd64 (ide/ide-server/)
+#   tsuki-core       — binario Rust linux-amd64 (tsuki/src/)
+#   tsuki-flash      — binario Rust linux-amd64 (tsuki/flash/)
+#   ide-static/      — export estático de Next.js (ide/.next/standalone/ o out/)
+#
+# Generado automáticamente por:
+#   python tools/build.py release
+# y copiado a dist/docker-context/Dockerfile por build_docker_context().
+
+FROM ubuntu:22.04
+
+# ── Sistema base ──────────────────────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        git \
+        make \
+        gcc-avr \
+        avr-libc \
+        binutils-avr \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Binarios tsuki ────────────────────────────────────────────────────────────
+COPY ide-server   /usr/local/bin/ide-server
+COPY tsuki-core   /usr/local/bin/tsuki-core
+COPY tsuki-flash  /usr/local/bin/tsuki-flash
+RUN chmod +x \
+        /usr/local/bin/ide-server \
+        /usr/local/bin/tsuki-core \
+        /usr/local/bin/tsuki-flash
+
+# ── Frontend IDE estático ─────────────────────────────────────────────────────
+COPY ide-static/  /opt/ide/public/
+
+# ── Workspace ─────────────────────────────────────────────────────────────────
+RUN useradd -m -s /bin/bash tsuki
+WORKDIR /workspace
+RUN chown tsuki:tsuki /workspace
+
+EXPOSE 3000
+
+CMD ["/usr/local/bin/ide-server", "--static", "/opt/ide/public", "--port", "3000"]

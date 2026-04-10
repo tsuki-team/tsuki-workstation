@@ -1,0 +1,36 @@
+# .dockerignore — raíz del repositorio
+# Solo se necesita ide/ para construir la imagen tsuki/workspace.
+# Excluir el resto reduce significativamente el contexto de build.
+
+# Control de versiones
+.git/
+.gitignore
+
+# Directorios innecesarios para el build del workspace
+daemon/
+server-gui/
+client/
+tools/
+docs/
+shared/
+
+# Artefactos de Node.js (se instalan dentro del stage de build)
+ide/node_modules/
+ide/.next/
+ide/out/
+ide/.tauri/
+
+# Artefactos de Rust / Tauri (no se necesitan en el build web)
+ide/src-tauri/target/
+
+# Artefactos de Rust de tsuki-core / tsuki-flash
+tsuki/target/
+
+# Binarios y artefactos del daemon
+*.exe
+go.work
+go.work.sum
+
+# Archivos temporales
+*.log
+*.tmp

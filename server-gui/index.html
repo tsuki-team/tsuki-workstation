@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tsuki Workstation Server</title>
+    <style>
+      /* ── Reset & CSS variables ── */
+      *, *::before, *::after { box-sizing: border-box; }
+
+      /* ── TEMA: dark (por defecto) ── */
+      html, html.theme-dark {
+        --surface:    #0a0a0a;
+        --surface-1:  #111111;
+        --surface-2:  #171717;
+        --surface-3:  #1f1f1f;
+        --surface-4:  #282828;
+        --border:        #242424;
+        --border-subtle: #1c1c1c;
+        --fg:        #ededed;
+        --fg-muted:  #8c8c8c;
+        --fg-faint:  #484848;
+        --accent:     #ededed;
+        --accent-inv: #0a0a0a;
+        --hover:   rgba(255,255,255,0.04);
+        --active:  rgba(255,255,255,0.08);
+        --active-border: #555;
+        --ok:    #22c55e;
+        --err:   #ef4444;
+        --warn:  #f59e0b;
+        --info:  #93c5fd;
+        --chrome-bg:       #0e0f10;
+        --chrome-border:   #1e2022;
+        --chrome-sep:      #242628;
+        --chrome-fg:       #c8ccd0;
+        --chrome-fg-muted: #6b6f72;
+        --chrome-input:    #181a1b;
+        --chrome-group:    #141618;
+      }
+
+      /* ── TEMA: light ── */
+      html.theme-light {
+        --surface:    #ffffff;
+        --surface-1:  #fafafa;
+        --surface-2:  #f5f5f5;
+        --surface-3:  #efefef;
+        --surface-4:  #e8e8e8;
+        --border:        #e8e8e8;
+        --border-subtle: #f0f0f0;
+        --fg:        #111111;
+        --fg-muted:  #737373;
+        --fg-faint:  #c4c4c4;
+        --accent:     #111111;
+        --accent-inv: #ffffff;
+        --hover:  rgba(0,0,0,0.03);
+        --active: rgba(0,0,0,0.06);
+        --active-border: #bbb;
+        --ok:    #16a34a;
+        --err:   #dc2626;
+        --warn:  #d97706;
+        --info:  #3b82f6;
+        --chrome-bg:       #f2f3f5;
+        --chrome-border:   #dde0e4;
+        --chrome-sep:      #d4d7db;
+        --chrome-fg:       #2c2f33;
+        --chrome-fg-muted: #7a7e85;
+        --chrome-input:    #e8eaed;
+        --chrome-group:    #e2e5e9;
+      }
+
+      /* ── TEMA: amber (cálido oscuro) ── */
+      html.theme-amber {
+        --surface:    #0d0900;
+        --surface-1:  #150e00;
+        --surface-2:  #1c1300;
+        --surface-3:  #261a00;
+        --surface-4:  #302100;
+        --border:        #2e2000;
+        --border-subtle: #221800;
+        --fg:        #fde68a;
+        --fg-muted:  #a37b1a;
+        --fg-faint:  #5c4409;
+        --accent:     #f59e0b;
+        --accent-inv: #0d0900;
+        --hover:   rgba(245,158,11,0.06);
+        --active:  rgba(245,158,11,0.12);
+        --active-border: #d97706;
+        --ok:    #86efac;
+        --err:   #fca5a5;
+        --warn:  #fcd34d;
+        --info:  #93c5fd;
+        --chrome-bg:       #0a0700;
+        --chrome-border:   #201500;
+        --chrome-sep:      #2a1c00;
+        --chrome-fg:       #fde68a;
+        --chrome-fg-muted: #a37b1a;
+        --chrome-input:    #140e00;
+        --chrome-group:    #0f0a00;
+      }
+
+      /* ── TEMA: blue (neón azul oscuro) ── */
+      html.theme-blue {
+        --surface:    #060b14;
+        --surface-1:  #0a1120;
+        --surface-2:  #0f1a2e;
+        --surface-3:  #16233a;
+        --surface-4:  #1d2e4a;
+        --border:        #1a2d46;
+        --border-subtle: #111f33;
+        --fg:        #e0f2fe;
+        --fg-muted:  #5b9dc7;
+        --fg-faint:  #2a4a66;
+        --accent:     #38bdf8;
+        --accent-inv: #060b14;
+        --hover:   rgba(56,189,248,0.06);
+        --active:  rgba(56,189,248,0.12);
+        --active-border: #0ea5e9;
+        --ok:    #34d399;
+        --err:   #f87171;
+        --warn:  #fbbf24;
+        --info:  #818cf8;
+        --chrome-bg:       #040810;
+        --chrome-border:   #0d1e33;
+        --chrome-sep:      #122840;
+        --chrome-fg:       #bae6fd;
+        --chrome-fg-muted: #4d8aad;
+        --chrome-input:    #08101e;
+        --chrome-group:    #060d18;
+      }
+
+      /* ── TEMA: green (terminal verde) ── */
+      html.theme-green {
+        --surface:    #030a03;
+        --surface-1:  #071207;
+        --surface-2:  #0c1a0c;
+        --surface-3:  #122212;
+        --surface-4:  #182c18;
+        --border:        #1a2d1a;
+        --border-subtle: #102010;
+        --fg:        #d1fae5;
+        --fg-muted:  #4ade80;
+        --fg-faint:  #1a5c2a;
+        --accent:     #22c55e;
+        --accent-inv: #030a03;
+        --hover:   rgba(34,197,94,0.06);
+        --active:  rgba(34,197,94,0.12);
+        --active-border: #16a34a;
+        --ok:    #86efac;
+        --err:   #fca5a5;
+        --warn:  #fcd34d;
+        --info:  #67e8f9;
+        --chrome-bg:       #020802;
+        --chrome-border:   #0a1e0a;
+        --chrome-sep:      #102810;
+        --chrome-fg:       #bbf7d0;
+        --chrome-fg-muted: #3d9e56;
+        --chrome-input:    #060f06;
+        --chrome-group:    #040b04;
+      }
+
+      /* ── TEMA: rose (oscuro con acento rosa) ── */
+      html.theme-rose {
+        --surface:    #0d060a;
+        --surface-1:  #160c12;
+        --surface-2:  #1e1018;
+        --surface-3:  #281521;
+        --surface-4:  #321a2a;
+        --border:        #2e1525;
+        --border-subtle: #220e1b;
+        --fg:        #fce7f3;
+        --fg-muted:  #b05c83;
+        --fg-faint:  #5c2040;
+        --accent:     #f472b6;
+        --accent-inv: #0d060a;
+        --hover:   rgba(244,114,182,0.06);
+        --active:  rgba(244,114,182,0.12);
+        --active-border: #ec4899;
+        --ok:    #86efac;
+        --err:   #fca5a5;
+        --warn:  #fcd34d;
+        --info:  #93c5fd;
+        --chrome-bg:       #0a0408;
+        --chrome-border:   #1c0d16;
+        --chrome-sep:      #26121e;
+        --chrome-fg:       #fbcfe8;
+        --chrome-fg-muted: #9d4b73;
+        --chrome-input:    #100810;
+        --chrome-group:    #0c060a;
+      }
+
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: var(--surface);
+        color: var(--fg);
+        font-family: 'IBM Plex Sans', system-ui, sans-serif;
+        font-size: clamp(11px, 0.85vw, 14px);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      #root { height: 100%; }
+
+      /* Scrollbar */
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(255,255,255,0.08);
+        border-radius: 100px;
+      }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }
+      html.theme-light ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.12); }
+      html.theme-light ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.24); }
+
+      /* Focus ring */
+      :focus-visible {
+        outline: 1.5px solid var(--accent);
+        outline-offset: 1px;
+        border-radius: 3px;
+      }
+
+      ::selection { background: rgba(100,100,100,0.25); }
+    </style>
+    <!-- IBM Plex Sans + Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Aplicar tema antes del primer render para evitar flash.
+      try {
+        var prefs = JSON.parse(localStorage.getItem('tsuki_ui_prefs') || '{}')
+        var t = prefs.theme || 'dark'
+        document.documentElement.className = 'theme-' + t
+      } catch(e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

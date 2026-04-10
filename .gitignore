@@ -1,0 +1,32 @@
+# Binaries
+daemon/tsuki-server-daemon
+target/
+
+# Node
+node_modules/
+.next/
+dist/
+
+# Tauri
+**/src-tauri/target/
+gen/
+
+# Env
+.env
+*.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+*.zip
+*.iss
+.claude/
+releases/
+*.exe
+.vite/
+out/
+__pycache__/
+package-lock.json
+# tsuki_ctx
+.ctx_snapshots/
+.ctx_config.json
