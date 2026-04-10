@@ -17,7 +17,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri            = { version = "2", features = ["devtools"] }
+tauri            = { version = "2", features = ["devtools", "webkit2gtk-4-1"] }
 tauri-plugin-shell  = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs     = "2"
