@@ -1,38 +1,24 @@
 /** @type {import('next').NextConfig} */
-const isWeb = process.env.TSUKI_TARGET === 'web'
+
+// NEXT_STATIC_EXPORT=1  → genera out/ estático (para ide-server / Docker)
+// (vacío)               → servidor Next.js normal (para dev / demo web directa)
+const isStaticExport = process.env.NEXT_STATIC_EXPORT === '1'
 
 const nextConfig = {
-  // Required for Tauri: output as static files
-  output: 'export',
-  // Disable image optimization for static export
-  images: { unoptimized: true },
-  // Required for Tauri on Windows
-  trailingSlash: true,
-  // Expose build target to client code
+  ...(isStaticExport ? {
+    output: 'export',
+    trailingSlash: true,
+    images: { unoptimized: true },
+  } : {}),
   env: {
-    TSUKI_TARGET: isWeb ? 'web' : 'desktop',
+    TSUKI_TARGET: 'web',
   },
-  // Allow dynamic import() of the tsuki-sim WASM JS glue from /public
   webpack(config) {
-    config.experiments = {
-      ...config.experiments,
-      asyncWebAssembly: true,
-    }
-    config.module.rules.push({
-      test: /src-tauri\/target/,
-      type: 'asset/resource'
-    });
-    // Allow importing .tsuki-circuit files as JSON
     config.module.rules.push({
       test: /\.tsuki-circuit$/,
       type: 'json',
     });
     return config
-  },
-  experimental: {
-    outputFileTracingExcludes: {
-      '*': ['src-tauri/**'],
-    },
   },
 }
 

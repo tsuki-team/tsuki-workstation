@@ -852,9 +852,15 @@ def build_ide(dev: bool = False) -> bool:
         error("npm install falló en ide/")
         return False
     cmd = [_npm(), "run", "dev" if dev else "build"]
+    # En modo build de producción (no dev), generar la exportación estática
+    # en out/ que consume el ide-server. En modo dev no aplica.
+    build_env = {**os.environ}
+    if not dev:
+        build_env["NEXT_STATIC_EXPORT"] = "1"
     try:
-        run(cmd, cwd=IDE_DIR)
-        ok(f"IDE → {IDE_DIR / '.next'}")
+        run(cmd, cwd=IDE_DIR, env=build_env)
+        out_dir = IDE_DIR / ("out" if not dev else ".next")
+        ok(f"IDE → {out_dir}")
         return True
     except subprocess.CalledProcessError:
         error("IDE Next.js build falló")
@@ -1042,6 +1048,31 @@ def _tauri_can_cross(platform_key: str) -> bool:
     return host_os == target_os
 
 # ─────────────────────────────────────────────────────────────────────────────
+#  BUILD: SERVER-GUI WEB-ONLY (sin Tauri — para NixOS / demo)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def build_server_gui_web(app_dir: Path) -> bool:
+    """Compila server-gui como app web pura (Vite build, sin Tauri).
+
+    Usa el script 'build:web' que solo invoca vite build, omitiendo
+    tsc --noEmit y la compilación Rust de Tauri.  Útil en entornos
+    donde GTK / WebKit no están disponibles (NixOS, CI puro, demo).
+    """
+    step(f"Compilando {app_dir.name} web-only (Vite)")
+    if not ensure_npm_deps(app_dir):
+        error(f"npm install falló en {app_dir.name}/")
+        return False
+    try:
+        run([_npm(), "run", "build:web"], cwd=app_dir)
+        dist = app_dir / "dist"
+        ok(f"{app_dir.name} web → {dist}")
+        return True
+    except subprocess.CalledProcessError:
+        error(f"{app_dir.name} web build falló")
+        return False
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 #  BUILD: TAURI (server-gui y client)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -1202,6 +1233,243 @@ _TOOL_CHECKS = {
     # "npm" se resuelve dinámicamente con _npm() — ver check_dependencies
 }
 
+# ── Detección de entorno Linux ────────────────────────────────────────────────
+
+def _read_os_release() -> dict[str, str]:
+    """Parsea /etc/os-release y devuelve un dict de clave=valor."""
+    result: dict[str, str] = {}
+    for path in ("/etc/os-release", "/usr/lib/os-release"):
+        try:
+            for line in Path(path).read_text().splitlines():
+                if "=" in line and not line.startswith("#"):
+                    k, _, v = line.partition("=")
+                    result[k.strip()] = v.strip().strip('"')
+            break
+        except OSError:
+            pass
+    return result
+
+def _is_nixos() -> bool:
+    rel = _read_os_release()
+    return rel.get("ID", "").lower() == "nixos" or "nixos" in rel.get("NAME", "").lower()
+
+def _linux_distro() -> str:
+    """Devuelve el ID de la distro en minúsculas (debian, ubuntu, fedora, arch, nixos…)."""
+    rel = _read_os_release()
+    return rel.get("ID", "unknown").lower()
+
+def _pkgconfig_exists(lib: str) -> bool:
+    """True si pkg-config puede encontrar la librería."""
+    try:
+        r = subprocess.run(
+            ["pkg-config", "--exists", lib],
+            capture_output=True, timeout=8,
+        )
+        return r.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+def _pkgconfig_version(lib: str) -> str:
+    """Devuelve la versión de una librería vía pkg-config, o '' si no está."""
+    try:
+        r = subprocess.run(
+            ["pkg-config", "--modversion", lib],
+            capture_output=True, text=True, timeout=8,
+        )
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+def _has_pkgconfig() -> bool:
+    return bool(shutil.which("pkg-config"))
+
+
+# ── Librerías nativas requeridas por Tauri en Linux ───────────────────────────
+#
+# pkg-config name          descripción          Tauri 1  Tauri 2
+# ─────────────────────────────────────────────────────────────
+# gtk+-3.0                 GTK 3                  ✓        ✓
+# webkit2gtk-4.0           WebKit (Tauri 1)        ✓        –
+# webkit2gtk-4.1           WebKit (Tauri 2)        –        ✓
+# openssl / libssl         OpenSSL                ✓        ✓
+# libappindicator3-1  /    AppIndicator (tray)     opt      opt
+# ayatana-appindicator3-0.1
+# librsvg-2.0              SVG (iconos)            opt      opt
+# libsoup-3.0              HTTP (Tauri 2)          –        ✓
+
+_TAURI_LIBS: list[dict] = [
+    {
+        "pkg":     "pkg-config",        # la herramienta en sí
+        "label":   "pkg-config",
+        "tool":    True,                # se detecta como binario, no via pkg-config
+        "required": True,
+    },
+    {
+        "pkg":     "gtk+-3.0",
+        "label":   "GTK 3",
+        "required": True,
+    },
+    {
+        # Tauri 2 usa webkit2gtk-4.1; Tauri 1 usaba 4.0.  Aceptamos cualquiera.
+        "pkg":     ["webkit2gtk-4.1", "webkit2gtk-4.0"],
+        "label":   "WebKit2GTK",
+        "required": True,
+    },
+    {
+        "pkg":     ["libssl", "openssl"],
+        "label":   "OpenSSL",
+        "required": True,
+    },
+    {
+        "pkg":     ["libsoup-3.0", "libsoup-2.4"],
+        "label":   "libsoup",
+        "required": True,
+    },
+    {
+        "pkg":     ["ayatana-appindicator3-0.1", "libappindicator3-1"],
+        "label":   "AppIndicator (tray)",
+        "required": False,
+    },
+    {
+        "pkg":     "librsvg-2.0",
+        "label":   "librsvg",
+        "required": False,
+    },
+]
+
+def _check_one_tauri_lib(entry: dict) -> tuple[bool, str]:
+    """Devuelve (encontrado, version_o_mensaje)."""
+    if entry.get("tool"):
+        found = bool(shutil.which(entry["pkg"]))
+        return found, "ok" if found else ""
+
+    pkgs = entry["pkg"] if isinstance(entry["pkg"], list) else [entry["pkg"]]
+    for p in pkgs:
+        ver = _pkgconfig_version(p)
+        if ver:
+            return True, f"{p}  {ver}"
+    return False, ""
+
+def _tauri_native_install_hint(missing_labels: list[str]) -> None:
+    """Imprime instrucciones de instalación según la distro detectada."""
+    distro = _linux_distro()
+    nixos  = _is_nixos()
+
+    blank()
+
+    # ── mapa de label → nombre de paquete por distro ──────────────────────────
+    _pkg_map: dict[str, dict[str, str]] = {
+        "pkg-config": {
+            "debian":  "pkg-config",
+            "ubuntu":  "pkg-config",
+            "fedora":  "pkgconf-pkg-config",
+            "arch":    "pkgconf",
+            "nixos":   "pkg-config",
+        },
+        "GTK 3": {
+            "debian":  "libgtk-3-dev",
+            "ubuntu":  "libgtk-3-dev",
+            "fedora":  "gtk3-devel",
+            "arch":    "gtk3",
+            "nixos":   "gtk3",
+        },
+        "WebKit2GTK": {
+            "debian":  "libwebkit2gtk-4.1-dev",
+            "ubuntu":  "libwebkit2gtk-4.1-dev",
+            "fedora":  "webkit2gtk4.1-devel",
+            "arch":    "webkit2gtk-4.1",
+            "nixos":   "webkitgtk_4_1",
+        },
+        "OpenSSL": {
+            "debian":  "libssl-dev",
+            "ubuntu":  "libssl-dev",
+            "fedora":  "openssl-devel",
+            "arch":    "openssl",
+            "nixos":   "openssl",
+        },
+        "libsoup": {
+            "debian":  "libsoup-3.0-dev",
+            "ubuntu":  "libsoup-3.0-dev",
+            "fedora":  "libsoup3-devel",
+            "arch":    "libsoup3",
+            "nixos":   "libsoup_3",
+        },
+        "AppIndicator (tray)": {
+            "debian":  "libayatana-appindicator3-dev",
+            "ubuntu":  "libayatana-appindicator3-dev",
+            "fedora":  "libayatana-appindicator-devel",
+            "arch":    "libayatana-appindicator",
+            "nixos":   "libayatana-appindicator",
+        },
+        "librsvg": {
+            "debian":  "librsvg2-dev",
+            "ubuntu":  "librsvg2-dev",
+            "fedora":  "librsvg2-devel",
+            "arch":    "librsvg",
+            "nixos":   "librsvg",
+        },
+    }
+
+    # Distro canónica para el mapa (ubuntu y derivados → debian si no hay entrada)
+    def _canon(d: str) -> str:
+        if d in ("ubuntu", "linuxmint", "pop"):
+            return "ubuntu"
+        if d in ("debian", "raspbian"):
+            return "debian"
+        if d in ("fedora", "rhel", "centos", "rocky", "alma"):
+            return "fedora"
+        if d in ("arch", "manjaro", "endeavouros"):
+            return "arch"
+        if d == "nixos":
+            return "nixos"
+        return "debian"  # fallback genérico
+
+    canon = _canon(distro)
+
+    pkgs = [
+        _pkg_map.get(lbl, {}).get(canon, lbl.lower().replace(" ", "-"))
+        for lbl in missing_labels
+    ]
+    pkgs_str = " ".join(pkgs)
+
+    warn(f"Faltan librerías nativas para Tauri: {', '.join(missing_labels)}")
+    blank()
+
+    if nixos:
+        print(f"  {bold(cyan('NixOS detectado'))}  {dim(SYM_ARROW)}  añade a tu shell.nix / flake.nix:")
+        print()
+        nix_pkgs = " ".join(
+            _pkg_map.get(lbl, {}).get("nixos", lbl.lower())
+            for lbl in missing_labels
+        )
+        print(f"    {DIM}buildInputs = [{RESET}")
+        for lbl in missing_labels:
+            np = _pkg_map.get(lbl, {}).get("nixos", lbl.lower())
+            print(f"      {cyan(np)}")
+        print(f"    {DIM}];{RESET}")
+        print()
+        print(f"  {dim('O en nix-shell rápido:')}")
+        print(f"    {bold('nix-shell -p')} {cyan(nix_pkgs)}")
+        blank()
+        note("Como alternativa, el build usará modo web-only (sin Tauri).")
+
+    elif canon in ("debian", "ubuntu"):
+        print(f"  {bold('sudo apt install')} {cyan(pkgs_str)}")
+
+    elif canon == "fedora":
+        print(f"  {bold('sudo dnf install')} {cyan(pkgs_str)}")
+
+    elif canon == "arch":
+        print(f"  {bold('sudo pacman -S')} {cyan(pkgs_str)}")
+
+    else:
+        print(f"  Instala los paquetes de desarrollo correspondientes a tu distro:")
+        for lbl in missing_labels:
+            print(f"    {dim(SYM_BULLET)} {lbl}")
+
+    blank()
+
+
 def check_dependencies(components: list[str]) -> bool:
     header("Verificando dependencias")
 
@@ -1212,7 +1480,7 @@ def check_dependencies(components: list[str]) -> bool:
     if "server-gui" in components: needed.update(["node", "npm", "cargo", "rustc"])
     if "client"     in components: needed.update(["node", "npm", "cargo", "rustc"])
 
-    # ── Tabla de herramientas ─────────────────────────────────────────────────
+    # ── Tabla de herramientas CLI ─────────────────────────────────────────────
     all_ok = True
     rows: list[tuple[bool, str, str]] = []
 
@@ -1228,7 +1496,6 @@ def check_dependencies(components: list[str]) -> bool:
         if not found:
             all_ok = False
 
-    # Calcular ancho de columnas
     max_name = max((len(t) for _, t, _ in rows), default=4)
     for found, tool, ver in rows:
         sym      = green(SYM_OK) if found else red(SYM_FAIL)
@@ -1236,7 +1503,7 @@ def check_dependencies(components: list[str]) -> bool:
         ver_col  = dim(ver[:52]) if found else red("NO ENCONTRADO")
         print(f"  {sym}  {name_col}  {ver_col}")
 
-    # ── Mensajes de instalación ───────────────────────────────────────────────
+    # ── Mensajes de instalación para herramientas CLI ─────────────────────────
     if not all_ok:
         blank()
         install_hints = {
@@ -1254,8 +1521,68 @@ def check_dependencies(components: list[str]) -> bool:
                     warn(f"{label:<10}  {url}")
                     seen_hints.add(url)
 
+    # ── Librerías nativas para Tauri (solo Linux) ─────────────────────────────
+    needs_tauri = any(c in components for c in ("server-gui", "client"))
+    tauri_native_ok = True
+    if needs_tauri and platform.system() == "Linux":
+        blank()
+        step("Librerías del sistema para Tauri (Linux)")
+
+        if not _has_pkgconfig():
+            warn("pkg-config no encontrado — no se pueden detectar librerías del sistema.")
+            warn("  Instala pkg-config y vuelve a ejecutar --check.")
+            tauri_native_ok = False
+        else:
+            lib_rows: list[tuple[bool, bool, str, str]] = []
+            for entry in _TAURI_LIBS:
+                found, ver = _check_one_tauri_lib(entry)
+                lib_rows.append((found, entry["required"], entry["label"], ver))
+
+            max_lib = max((len(r[2]) for r in lib_rows), default=10)
+            for found, required, label, ver in lib_rows:
+                if found:
+                    sym = green(SYM_OK)
+                    ver_col = dim(ver[:48])
+                elif required:
+                    sym = red(SYM_FAIL)
+                    ver_col = red("NO ENCONTRADO")
+                    tauri_native_ok = False
+                else:
+                    sym = yellow(SYM_WARN)
+                    ver_col = yellow("opcional — no encontrado")
+                req_tag = "" if required else dim("  [opt]")
+                print(f"  {sym}  {label.ljust(max_lib + 2)}{req_tag}  {ver_col}")
+
+            missing_required = [
+                r[2] for r in lib_rows if not r[0] and r[1]
+            ]
+            if missing_required:
+                _tauri_native_install_hint(missing_required)
+                warn("Sin estas librerías, Tauri no compilará.")
+                note("El build usará automáticamente modo web-only para server-gui.")
+            else:
+                missing_opt = [r[2] for r in lib_rows if not r[0] and not r[1]]
+                if missing_opt:
+                    note(f"Opcionales ausentes: {', '.join(missing_opt)} (no bloquean el build)")
+
+    # ── NixOS: advertencias sobre binarios nativos de npm ─────────────────────
+    if platform.system() == "Linux" and _is_nixos():
+        blank()
+        nixos_items = [
+            ("Next.js SWC",  "ide/",       "ide/.babelrc presente — Babel se usará en su lugar", Path(IDE_DIR / ".babelrc").exists()),
+            ("@tauri-apps/cli", "ambos",   "eliminado de package.json — no afecta al build web", True),
+        ]
+        step("NixOS detectado — binarios nativos de npm")
+        for name, scope, mitigation, mitigated in nixos_items:
+            sym = green(SYM_OK) if mitigated else yellow(SYM_WARN)
+            print(f"  {sym}  {bold(name):<28}  {dim(mitigation)}")
+
+        if not Path(IDE_DIR / ".babelrc").exists():
+            warn("ide/.babelrc no encontrado — Next.js intentará usar SWC, que falla en NixOS.")
+            note("Ejecuta el build desde el directorio del proyecto para que .babelrc esté presente.")
+
     # ── Estado de cross-compilation para Tauri ────────────────────────────────
-    if any(c in components for c in ("server-gui", "client")):
+    if needs_tauri:
         blank()
         if _has_zigbuild() and _has_zig():
             ok(f"Cross-arch Tauri  {dim(SYM_ARROW)}  cargo-zigbuild + zig detectados")
@@ -1263,7 +1590,48 @@ def check_dependencies(components: list[str]) -> bool:
             warn("Cross-arch Tauri requiere cargo-zigbuild + ziglang")
             note("  cargo install cargo-zigbuild && pip install ziglang")
 
-    return all_ok
+    # ── Resumen de capacidades ────────────────────────────────────────────────
+    blank()
+    _print_capability_summary(components, tauri_native_ok)
+
+    return all_ok  # solo las herramientas CLI bloquean el build (Tauri usa fallback web)
+
+
+def _print_capability_summary(components: list[str], tauri_native_ok: bool) -> None:
+    """Imprime una tabla de qué componentes compilarán en modo completo vs web-only."""
+    needs_tauri = any(c in components for c in ("server-gui", "client"))
+    on_linux    = platform.system() == "Linux"
+    on_nixos    = on_linux and _is_nixos()
+
+    step("Resumen de capacidades de build")
+
+    rows = []
+    for comp in components:
+        if comp in ("server-gui", "client"):
+            if not on_linux or tauri_native_ok:
+                mode   = bold(green("Tauri nativo"))
+                detail = "binario + instalador"
+            else:
+                mode   = bold(yellow("Web-only (Vite)"))
+                detail = "dist/ estático, sin instalador nativo"
+        elif comp == "ide":
+            mode   = bold(green("Next.js static export"))
+            detail = "out/ → sirve ide-server"
+        elif comp in ("daemon", "ide-server"):
+            mode   = bold(green("Go cross-compile"))
+            detail = "binario estático"
+        else:
+            mode   = dim("desconocido")
+            detail = ""
+        rows.append((comp, mode, detail))
+
+    max_comp = max(len(r[0]) for r in rows)
+    for comp, mode, detail in rows:
+        print(f"  {dim(SYM_BULLET)}  {comp.ljust(max_comp + 2)}  {mode}  {dim(detail)}")
+
+    if on_nixos and needs_tauri and not tauri_native_ok:
+        blank()
+        note("Para habilitar Tauri nativo en NixOS, añade las librerías que faltan a tu entorno Nix.")
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  SISTEMA DE COMPONENTES
@@ -1621,7 +1989,11 @@ def cmd_build(args):
             elif name == "server-gui":
                 pk = target_platform if _tauri_can_cross(target_platform) else HOST_PLATFORM
                 bundle, _ = build_tauri_app(SERVER_GUI_DIR, pk, version, debug=args.dev)
-                success = bundle is not None
+                if bundle is not None:
+                    success = True
+                else:
+                    warn("Tauri build no disponible — intentando build web-only (Vite)…")
+                    success = build_server_gui_web(SERVER_GUI_DIR)
 
             elif name == "client":
                 pk = target_platform if _tauri_can_cross(target_platform) else HOST_PLATFORM

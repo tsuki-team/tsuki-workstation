@@ -7,50 +7,40 @@ license = "MIT"
 repository = ""
 default-run = "tsuki-ide"
 edition = "2021"
-rust-version = "1.60"
+rust-version = "1.70"
 
 [[bin]]
 name = "tsuki-ide"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "1.5", features = [] }
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "1.6", features = [
-  "shell-execute",
-  "shell-open",
-  "fs-read-file",
-  "fs-write-file",
-  "fs-read-dir",
-  "fs-create-dir",
-  "fs-remove-dir",
-  "fs-remove-file",
-  "fs-rename-file",
-  "fs-exists",
-  "dialog-open",
-  "dialog-save",
-  "path-all",
-  "window-close",
-  "window-hide",
-  "window-show",
-  "window-maximize",
-  "window-minimize",
-  "window-unmaximize",
-  "window-unminimize",
-  "window-start-dragging",
-] }
-reqwest  = { version = "0.11", features = ["json", "rustls-tls", "stream"], default-features = false }
+tauri            = { version = "2", features = ["devtools"] }
+tauri-plugin-shell  = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs     = "2"
+reqwest      = { version = "0.12", features = ["json", "rustls-tls", "stream"], default-features = false }
 futures-util = "0.3"
-tsuki_core  = { path = "E:\GoDotIno", package = "tsuki" }
-serde       = { version = "1", features = ["derive"] }
-serde_json  = "1"
-tokio       = { version = "1", features = ["full"] }
-which       = "6"
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+tokio        = { version = "1", features = ["full"] }
+which        = "6"
 portable-pty = "0.8"
+
+# tsuki_core — transpilador Go/Python → C++ en proceso.
+# Requiere tener el repo tsuki-core en un path local y habilitarlo aquí.
+# En builds de demo / CI web-only esta dependencia está desactivada.
+# Para activarla: cargo build --features inprocess-transpiler
+# y descomenta la línea tsuki_core abajo.
+#
+# tsuki_core = { path = "../../tsuki", package = "tsuki_core" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [features]
-custom-protocol = ["tauri/custom-protocol"]
+custom-protocol      = ["tauri/custom-protocol"]
+# Habilita transpilación en proceso (requiere tsuki_core disponible en el path)
+inprocess-transpiler = []
